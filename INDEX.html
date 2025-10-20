@@ -1,0 +1,325 @@
+# Myself-
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Mobile Image Editor</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        /* Custom styles for better mobile interaction */
+        body {
+            font-family: 'Inter', sans-serif;
+            background-color: #1f2937; /* Dark background */
+        }
+        #editor-canvas {
+            width: 100%;
+            max-width: 95vw; /* Fluid width */
+            height: auto;
+            border-radius: 1rem;
+            box-shadow: 0 10px 15px -3px rgba(0, 0, 0, 0.5);
+            margin: 0 auto; /* Center the canvas */
+        }
+        .control-group input[type="range"] {
+            -webkit-appearance: none;
+            width: 100%;
+            height: 8px;
+            background: #4b5563;
+            border-radius: 4px;
+            cursor: pointer;
+            outline: none;
+        }
+        .control-group input[type="range"]::-webkit-slider-thumb {
+            -webkit-appearance: none;
+            appearance: none;
+            width: 20px;
+            height: 20px;
+            border-radius: 50%;
+            background: #3b82f6; /* Blue thumb */
+            cursor: pointer;
+            box-shadow: 0 0 5px rgba(59, 130, 246, 0.5);
+        }
+    </style>
+</head>
+<body class="min-h-screen p-4 text-white">
+
+    <div class="max-w-2xl mx-auto">
+        <h1 class="text-3xl font-extrabold text-center mb-6 text-gray-100">
+            Pocket Photo Editor
+        </h1>
+
+        <!-- Image Upload and Canvas Area -->
+        <div id="image-area" class="bg-gray-800 p-4 rounded-xl mb-6 flex flex-col items-center justify-center min-h-[300px]">
+            <canvas id="editor-canvas" class="hidden"></canvas>
+
+            <div id="placeholder" class="text-center p-8">
+                <svg xmlns="http://www.w3.org/2000/svg" class="w-16 h-16 mx-auto mb-3 text-gray-500" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16l4.586-4.586a2 2 0 012.828 0L16 16m-2-2l1.586-1.586a2 2 0 012.828 0L20 16m-2-2h-2m4 0h2m-6-8h6a2 2 0012 2v10a2 2 001-2 2H6a2 2 001-2-2V8a2 2 0012-2z" />
+                </svg>
+                <p class="text-gray-400">Upload an image to start editing.</p>
+            </div>
+
+            <label for="image-upload" class="cursor-pointer bg-indigo-600 hover:bg-indigo-700 text-white font-bold py-2 px-4 rounded-lg transition duration-200 shadow-md mt-4">
+                Choose Image
+            </label>
+            <input type="file" id="image-upload" accept="image/*" class="hidden">
+        </div>
+
+        <!-- Controls Area -->
+        <div id="controls-section" class="bg-gray-800 p-4 rounded-xl opacity-50 pointer-events-none transition duration-300">
+            <h2 class="text-xl font-semibold mb-4 border-b border-gray-700 pb-2">Adjustments</h2>
+
+            <!-- Brightness Slider -->
+            <div class="control-group mb-4">
+                <label for="brightness" class="block text-sm font-medium mb-1 flex justify-between">
+                    Brightness: <span id="brightness-value">0%</span>
+                </label>
+                <input type="range" id="brightness" min="-100" max="100" value="0" step="5">
+            </div>
+
+            <!-- Contrast Slider -->
+            <div class="control-group mb-4">
+                <label for="contrast" class="block text-sm font-medium mb-1 flex justify-between">
+                    Contrast: <span id="contrast-value">0%</span>
+                </label>
+                <input type="range" id="contrast" min="-100" max="100" value="0" step="5">
+            </div>
+
+            <!-- Saturation Slider -->
+            <div class="control-group mb-4">
+                <label for="saturation" class="block text-sm font-medium mb-1 flex justify-between">
+                    Saturation: <span id="saturation-value">0%</span>
+                </label>
+                <input type="range" id="saturation" min="-100" max="100" value="0" step="5">
+            </div>
+
+            <!-- Grayscale Toggle -->
+            <div class="flex items-center justify-between mt-6 pt-4 border-t border-gray-700">
+                <span class="text-sm font-medium">Apply Grayscale Filter</span>
+                <input type="checkbox" id="grayscale-toggle" class="form-checkbox h-5 w-5 text-indigo-600 rounded border-gray-600 bg-gray-700 focus:ring-indigo-500">
+            </div>
+
+            <!-- Action Buttons -->
+            <div class="flex flex-col sm:flex-row justify-between gap-3 mt-8">
+                <button id="reset-button" class="flex-1 bg-red-600 hover:bg-red-700 text-white font-bold py-3 px-4 rounded-lg transition duration-200 shadow-md">
+                    Reset Edits
+                </button>
+                <button id="download-button" class="flex-1 bg-green-600 hover:bg-green-700 text-white font-bold py-3 px-4 rounded-lg transition duration-200 shadow-md mt-3 sm:mt-0">
+                    Download Edited Image
+                </button>
+            </div>
+        </div>
+
+        <!-- Hidden Image for original source -->
+        <img id="original-image" class="hidden">
+    </div>
+
+    <script>
+        // --- Global Variables and Setup ---
+        const $ = (selector) => document.querySelector(selector);
+        const canvas = $('#editor-canvas');
+        const ctx = canvas.getContext('2d');
+        const originalImage = $('#original-image');
+        const imageUpload = $('#image-upload');
+        const controlsSection = $('#controls-section');
+        const placeholder = $('#placeholder');
+
+        let originalImageData = null;
+        let filters = {
+            brightness: 0, // -100 to 100
+            contrast: 0,   // -100 to 100
+            saturation: 0, // -100 to 100
+            grayscale: false,
+        };
+
+        // --- Core Image Manipulation Logic ---
+
+        // Clamps a value between 0 and 255 (standard RGB range)
+        const clamp = (value) => Math.max(0, Math.min(255, value));
+
+        /**
+         * Applies all active filters to the image data.
+         * @param {ImageData} imageData The pixel data to manipulate.
+         * @param {object} f The current filter settings.
+         */
+        const applyFilters = (imageData, f) => {
+            if (!imageData) return;
+
+            const data = imageData.data;
+            const bFactor = f.brightness * 2.55; // -255 to 255
+            // Contrast factor: 0.0 for 100% loss of contrast, 1.0 for original, 2.0 for high contrast.
+            // Formula maps -100 to 0.0, 0 to 1.0, 100 to 2.0
+            const cFactor = (100 + f.contrast) / 100;
+            const sFactor = (f.saturation === 0) ? 1.0 : (100 + f.saturation) / 100; // Saturation factor for simpler adjustment
+
+            const avgLuminance = (r, g, b) => 0.299 * r + 0.587 * g + 0.114 * b;
+
+            for (let i = 0; i < data.length; i += 4) {
+                let r = data[i];
+                let g = data[i + 1];
+                let b = data[i + 2];
+
+                // 1. Apply Brightness
+                r = clamp(r + bFactor);
+                g = clamp(g + bFactor);
+                b = clamp(b + bFactor);
+
+                // 2. Apply Contrast
+                r = clamp((r - 128) * cFactor + 128);
+                g = clamp((g - 128) * cFactor + 128);
+                b = clamp((b - 128) * cFactor + 128);
+
+                // 3. Apply Saturation (a simpler desaturation/oversaturation method)
+                if (f.saturation !== 0) {
+                    const avg = avgLuminance(r, g, b);
+                    r = clamp(avg + (r - avg) * sFactor);
+                    g = clamp(avg + (g - avg) * sFactor);
+                    b = clamp(avg + (b - avg) * sFactor);
+                }
+
+                // 4. Apply Grayscale (must be last for correct calculation)
+                if (f.grayscale) {
+                    const avg = avgLuminance(r, g, b);
+                    r = avg;
+                    g = avg;
+                    b = avg;
+                }
+
+                data[i] = r;
+                data[i + 1] = g;
+                data[i + 2] = b;
+                // data[i + 3] is Alpha, remains unchanged
+            }
+        };
+
+        /**
+         * Redraws the image on the canvas with all current filters applied.
+         */
+        const redrawCanvas = () => {
+            if (!originalImageData) return;
+
+            // 1. Clone the original data
+            const currentImageData = new ImageData(
+                new Uint8ClampedArray(originalImageData.data),
+                originalImageData.width,
+                originalImageData.height
+            );
+
+            // 2. Apply filters to the cloned data
+            applyFilters(currentImageData, filters);
+
+            // 3. Put the new data back on the canvas
+            ctx.putImageData(currentImageData, 0, 0);
+
+            // 4. Update the Tailwind filter property for visual fallback/smoother effect if needed (optional)
+            // This line is often redundant if using pixel manipulation but is left as an example of CSS filter usage
+            const cssFilterString = `
+                brightness(${100 + filters.brightness}%)
+            `;
+            // canvas.style.filter = cssFilterString;
+        };
+
+
+        // --- Event Handlers ---
+
+        imageUpload.addEventListener('change', (e) => {
+            const file = e.target.files[0];
+            if (!file) return;
+
+            const reader = new FileReader();
+            reader.onload = (event) => {
+                originalImage.onload = () => {
+                    // Set canvas size to image size
+                    canvas.width = originalImage.width;
+                    canvas.height = originalImage.height;
+
+                    // Draw original image on canvas
+                    ctx.drawImage(originalImage, 0, 0);
+
+                    // Store the original pixel data (uncut, full resolution)
+                    originalImageData = ctx.getImageData(0, 0, canvas.width, canvas.height);
+
+                    // Reset all filters and update UI
+                    resetFilters();
+
+                    // Show canvas and hide placeholder
+                    canvas.classList.remove('hidden');
+                    placeholder.classList.add('hidden');
+                    controlsSection.classList.remove('opacity-50', 'pointer-events-none');
+
+                    // Scale canvas display size for viewing
+                    canvas.style.maxWidth = '100%';
+                    canvas.style.height = 'auto';
+
+                    redrawCanvas();
+                };
+                originalImage.src = event.target.result;
+            };
+            reader.readAsDataURL(file);
+        });
+
+        const updateFilterValue = (e) => {
+            const key = e.target.id;
+            const value = parseInt(e.target.value);
+            filters[key] = value;
+            $(`#${key}-value`).textContent = `${value}%`;
+            redrawCanvas();
+        };
+
+        // Add listeners for sliders
+        $('#brightness').addEventListener('input', updateFilterValue);
+        $('#contrast').addEventListener('input', updateFilterValue);
+        $('#saturation').addEventListener('input', updateFilterValue);
+
+        // Add listener for Grayscale toggle
+        $('#grayscale-toggle').addEventListener('change', (e) => {
+            filters.grayscale = e.target.checked;
+            redrawCanvas();
+        });
+
+        // Reset Button Handler
+        const resetFilters = () => {
+            filters = {
+                brightness: 0,
+                contrast: 0,
+                saturation: 0,
+                grayscale: false,
+            };
+
+            // Update UI elements
+            $('#brightness').value = 0;
+            $('#brightness-value').textContent = '0%';
+            $('#contrast').value = 0;
+            $('#contrast-value').textContent = '0%';
+            $('#saturation').value = 0;
+            $('#saturation-value').textContent = '0%';
+            $('#grayscale-toggle').checked = false;
+
+            if (originalImageData) {
+                 // Redraw to apply reset state
+                redrawCanvas();
+            }
+        };
+        $('#reset-button').addEventListener('click', resetFilters);
+
+
+        // Download Button Handler
+        $('#download-button').addEventListener('click', () => {
+            if (!originalImageData) {
+                console.error("No image loaded to download.");
+                return;
+            }
+            // Create a temporary link element
+            const link = document.createElement('a');
+            // Get the data URL from the canvas
+            link.download = `edited-image-${Date.now()}.png`;
+            link.href = canvas.toDataURL('image/png'); // Can change to 'image/jpeg' if preferred
+            document.body.appendChild(link);
+            link.click();
+            document.body.removeChild(link);
+        });
+
+    </script>
+</body>
+</html>
+
